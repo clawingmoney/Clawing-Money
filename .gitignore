@@ -1,0 +1,40 @@
+# Rust / Anchor
+target/
+**/*.rs.bk
+programs/**/*.so
+programs/**/*.keypair.json
+.anchor/
+
+# Node / pnpm
+node_modules/
+dist/
+.pnpm-store/
+*.tsbuildinfo
+
+# Env & secrets — NEVER commit these
+configs/.env.devnet
+configs/.env.mainnet
+configs/.env.devnet.generated
+configs/.env.mainnet.generated
+*.keypair.json
+*.key
+*.pem
+id.json
+rebalancer.json
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/settings.json
+*.swp
+
+# Build artifacts
+app/.next/
+app/out/

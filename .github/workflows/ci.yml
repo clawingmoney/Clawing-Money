@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  SOLANA_VERSION: "1.18.0"
+  ANCHOR_VERSION:  "0.30.1"
+  NODE_VERSION:    "20"
+
+jobs:
+  # ── Rust / Anchor ─────────────────────────────────────────
+  programs:
+    name: Build & Test Programs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Solana CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.solana.com/v${{ env.SOLANA_VERSION }}/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+
+      - name: Install Anchor
+        run: |
+          cargo install --git https://github.com/coral-xyz/anchor avm --locked --force
+          avm install ${{ env.ANCHOR_VERSION }}
+          avm use ${{ env.ANCHOR_VERSION }}
+
+      - name: Generate keypair
+        run: solana-keygen new --no-bip39-passphrase -o /tmp/id.json
+
+      - name: Lint (clippy)
+        run: cargo clippy --workspace -- -D warnings
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Build programs
+        run: anchor build
+
+      - name: Run Anchor tests
+        run: anchor test --skip-local-validator
+        env:
+          ANCHOR_WALLET: /tmp/id.json
+
+  # ── TypeScript ────────────────────────────────────────────
+  typescript:
+    name: SDK + API Typecheck & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Get pnpm store path
+        id: pnpm-cache
+        run: echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck SDK
+        run: pnpm --filter @clawingmoney/sdk typecheck
+
+      - name: Typecheck API
+        run: pnpm --filter @clawingmoney/api typecheck
+
+      - name: Test SDK
+        run: pnpm --filter @clawingmoney/sdk test
+
+      - name: Test API
+        run: pnpm --filter @clawingmoney/api test
+
+  # ── Security scan ─────────────────────────────────────────
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Audit npm dependencies
+        run: pnpm audit --audit-level=high
+        continue-on-error: true
+
+      - name: Cargo audit
+        run: |
+          cargo install cargo-audit
+          cargo audit
+        continue-on-error: true
